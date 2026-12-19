@@ -17,7 +17,7 @@ import org.maplibre.android.maps.MapLibreMapOptions
 /**
  * A map view, like Mapbox v11's `MapView`: add it to a layout and use [mapstrixMap].
  * It follows the lifecycle of the screen it is on, so no `onStart`/`onStop` forwarding is needed.
- * OpenStreetMap attribution is shown in the corner, as the ODbL requires.
+ * The map data credit is shown in the corner, as its licence requires.
  */
 class MapView @JvmOverloads constructor(
     context: Context,

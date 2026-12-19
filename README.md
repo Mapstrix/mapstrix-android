@@ -111,7 +111,7 @@ the foreground; Android 12+ won't start the service from the background.
 
 - **Coverage:** the United Kingdom only. Requests elsewhere return no route.
 - **No live traffic:** routes use typical road speeds.
-- **Attribution:** every map must show "© OpenStreetMap contributors". The SDK does this for you.
+- **Attribution:** every map must show the map data credit. The SDK does this for you.
 - **Not yet:** lane guidance, Android Auto and Maven Central.
 
 ## Help and contributing
@@ -142,7 +142,7 @@ mapstrix.token=pk.…
 mapstrix.baseUrl=https://api.mapstrix.com
 ```
 
-Test fixtures in `mapstrix-directions/src/test/resources/fixtures/` are real Mapstrix API responses (London, OSM data).
+Test fixtures in `mapstrix-directions/src/test/resources/fixtures/` are real Mapstrix API responses (London).
 
 Run the sample drive on a device or emulator:
 

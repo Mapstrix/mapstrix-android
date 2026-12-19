@@ -405,7 +405,7 @@ class NavigationView @JvmOverloads constructor(
         setOnApplyWindowInsetsListener { _, insets -> applyInsets(insets); insets }
 
         // Keep the follow camera clear of the banner and the bottom card.
-        // Keep the OpenStreetMap attribution visible above the card (the ODbL requires it).
+        // Keep the map data credit visible above the card (its licence requires it).
         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             camera.viewportPadding = EdgeInsets((banner.bottom + dp(8)).toDouble(), 0.0, (height - bottom.top + dp(8)).toDouble(), 0.0)
             val above = height - bottom.top + dp(6)
