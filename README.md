@@ -123,7 +123,7 @@ Found a bug or missing something? [Open an issue](../../issues/new/choose). For 
 
 ## Licence
 
-[Apache-2.0](LICENSE). Maps are drawn by [MapLibre Native](https://github.com/maplibre/maplibre-native), used unmodified.
+[Apache-2.0](LICENSE). Third-party licences are in [NOTICE](NOTICE).
 Mapbox is a trademark of Mapbox, Inc. Mapstrix is not affiliated with Mapbox.
 
 ## Build the SDK
