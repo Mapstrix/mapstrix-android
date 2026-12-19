@@ -104,7 +104,7 @@ class NavigationView @JvmOverloads constructor(
     private var destroyed = false
 
     private val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    private val bannerColor = Color.parseColor("#14594B")
+    private val bannerColor = Color.parseColor("#38239C")
     private val cardColor = if (dark) Color.parseColor("#1E2326") else Color.WHITE
     private val textColor = if (dark) Color.WHITE else Color.parseColor("#1B1F23")
     private val mutedText = if (dark) Color.parseColor("#AAB2B8") else Color.parseColor("#5C6670")
@@ -115,7 +115,7 @@ class NavigationView @JvmOverloads constructor(
     private val maneuverIcon = ManeuverIconView(context)
     private val distanceText = text(30f, Color.WHITE, bold = true)
     private val primaryText = text(22f, Color.WHITE, bold = true)
-    private val secondaryText = text(16f, Color.parseColor("#D6EFE9"))
+    private val secondaryText = text(16f, Color.parseColor("#E3DDFF"))
     private val etaText = text(22f, textColor, bold = true)
     private val tripText = text(15f, mutedText)
     private val statusText = text(14f, Color.WHITE)

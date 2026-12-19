@@ -94,7 +94,9 @@ class MapstrixDirections private constructor(
         private const val USER_AGENT = "MapstrixDirections/0.1 (Android)"
 
         private val defaultClient: OkHttpClient by lazy {
-            OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
+            // The connect timeout applies to each address. Some networks offer IPv6 that doesn't work, and OkHttp's default would
+            // hold the first route back for 10 seconds before it tries IPv4.
+            OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()
         }
 
         @JvmStatic

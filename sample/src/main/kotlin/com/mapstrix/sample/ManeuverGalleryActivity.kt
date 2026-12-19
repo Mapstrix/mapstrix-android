@@ -20,7 +20,7 @@ class ManeuverGalleryActivity : AppCompatActivity() {
             Triple("roundabout", "straight", 180.0), Triple("roundabout", "right", 270.0), Triple("arrive", null, null),
         )
         val d = resources.displayMetrics.density
-        val grid = GridLayout(this).apply { columnCount = 3; setBackgroundColor(Color.parseColor("#14594B")); setPadding((24 * d).toInt(), (80 * d).toInt(), 0, 0) }
+        val grid = GridLayout(this).apply { columnCount = 3; setBackgroundColor(Color.parseColor("#38239C")); setPadding((24 * d).toInt(), (80 * d).toInt(), 0, 0) }
         for ((type, modifier, degrees) in cases) {
             grid.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL

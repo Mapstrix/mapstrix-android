@@ -1,6 +1,8 @@
 package com.mapstrix.maps
 
 import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Color
 import android.util.AttributeSet
 import android.widget.FrameLayout
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -55,6 +57,7 @@ class MapView @JvmOverloads constructor(
             .textureMode(initOptions.textureView)
             .attributionEnabled(true)
             .logoEnabled(false)
+            .foregroundLoadColor(loadingColor(context, initOptions.styleUri))
         inner = org.maplibre.android.maps.MapView(context, options)
         addView(inner, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         inner.onCreate(null)
@@ -65,6 +68,13 @@ class MapView @JvmOverloads constructor(
         inner.addOnDidFinishLoadingStyleListener { location.onStyleChanged() }
         initOptions.cameraOptions?.let(mapstrixMap::setCamera)
         initOptions.styleUri?.let { mapstrixMap.loadStyle(it) }
+    }
+
+    /** Shown until the style has loaded: the land colour of the style, so that dark maps don't start with a bright flash. */
+    private fun loadingColor(context: Context, styleUri: String?): Int {
+        val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val dark = if (styleUri == null) night else styleUri == Style.DARK
+        return Color.parseColor(if (dark) "#1F1F1F" else "#E2DFDA")
     }
 
     override fun onAttachedToWindow() {
