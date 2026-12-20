@@ -23,16 +23,7 @@ is mostly a change of imports and names.
 
 ## Install
 
-A Maven Central release is coming. Until then, build the SDK into your local Maven repository (needs JDK 17 or later and the
-Android SDK):
-
-```bash
-git clone https://github.com/Mapstrix/mapstrix-android
-cd mapstrix-android
-./gradlew publishToMavenLocal
-```
-
-Add `mavenLocal()` next to `google()` and `mavenCentral()` in `settings.gradle.kts`, then add the library:
+The SDK is on Maven Central, which new Android projects already use. Add the library to your app's `build.gradle.kts`:
 
 ```kotlin
 dependencies {
@@ -112,7 +103,7 @@ the foreground; Android 12+ won't start the service from the background.
 - **Coverage:** the United Kingdom only. Requests elsewhere return no route.
 - **No live traffic:** routes use typical road speeds.
 - **Attribution:** every map must show the map data credit. The SDK does this for you.
-- **Not yet:** lane guidance, Android Auto and Maven Central.
+- **Not yet:** lane guidance and Android Auto.
 
 ## Help and contributing
 

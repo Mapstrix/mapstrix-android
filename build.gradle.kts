@@ -26,7 +26,13 @@ subprojects {
 // `./gradlew publishAllPublicationsToMapstrixRepository -PmapstrixRepo=/path` writes a Maven repo
 // (default: build/maven-repo). The React Native package ships one in android/maven.
 val mapstrixRepo = providers.gradleProperty("mapstrixRepo").orElse(layout.buildDirectory.dir("maven-repo").map { it.asFile.path })
-val published = setOf("mapstrix-common", "mapstrix-directions", "mapstrix-navigation-core", "mapstrix-maps", "mapstrix-navigation")
+val published = mapOf(
+    "mapstrix-common" to "Configuration and geometry shared by the Mapstrix SDK for Android",
+    "mapstrix-directions" to "Mapstrix Directions API client for Kotlin and Android",
+    "mapstrix-navigation-core" to "Route progress, off-route detection and voice timing for Mapstrix navigation",
+    "mapstrix-maps" to "Mapstrix maps for Android",
+    "mapstrix-navigation" to "Voice-guided turn-by-turn navigation for Android by Mapstrix",
+)
 subprojects {
     if (name !in published) return@subprojects
     apply(plugin = "maven-publish")
@@ -34,6 +40,22 @@ subprojects {
     version = rootProject.property("version") as String
     extensions.configure<PublishingExtension> {
         repositories { maven { name = "Mapstrix"; url = uri(mapstrixRepo.get()) } }
+        // Maven Central asks for these details and a javadoc jar with every library.
+        val javadocJar = tasks.register<Jar>("javadocJar") {
+            archiveClassifier.set("javadoc")
+            from(rootProject.file("README.md"))
+        }
+        publications.withType<MavenPublication>().configureEach {
+            artifact(javadocJar)
+            pom {
+                name.set(project.name)
+                description.set(published.getValue(project.name))
+                url.set("https://mapstrix.com/docs/android")
+                licenses { license { name.set("Apache-2.0"); url.set("https://www.apache.org/licenses/LICENSE-2.0.txt") } }
+                developers { developer { name.set("Mapstrix"); email.set("support@mapstrix.com"); url.set("https://mapstrix.com") } }
+                scm { url.set("https://github.com/Mapstrix/mapstrix-android"); connection.set("scm:git:https://github.com/Mapstrix/mapstrix-android.git") }
+            }
+        }
     }
     plugins.withId("org.jetbrains.kotlin.jvm") {
         extensions.configure<JavaPluginExtension> { withSourcesJar() }
