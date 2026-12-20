@@ -36,7 +36,7 @@ Add `mavenLocal()` next to `google()` and `mavenCentral()` in `settings.gradle.k
 
 ```kotlin
 dependencies {
-    implementation("com.mapstrix:mapstrix-navigation:0.1.0")
+    implementation("com.mapstrix:mapstrix-navigation:0.1.1")
 }
 ```
 
