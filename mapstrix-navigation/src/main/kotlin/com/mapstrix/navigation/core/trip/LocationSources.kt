@@ -12,13 +12,13 @@ import com.mapstrix.common.location.Location
 import com.mapstrix.navigation.core.replay.RouteSimulator
 
 /** Something that produces location fixes on the main thread. */
-internal interface LocationSource {
+interface LocationSource {
     fun start(onLocation: (Location) -> Unit)
     fun stop()
 }
 
 /** The device's GPS through the platform LocationManager (no Google Play services needed). */
-internal class DeviceLocationSource(context: Context, private val intervalMillis: Long) : LocationSource {
+class DeviceLocationSource(context: Context, private val intervalMillis: Long) : LocationSource {
     private val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     private var listener: LocationListener? = null
     private val mainHandler = Handler(Looper.getMainLooper())

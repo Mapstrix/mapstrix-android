@@ -55,9 +55,19 @@ class MapstrixNavigation internal constructor(val navigationOptions: NavigationO
     private val routesObservers = CopyOnWriteArraySet<RoutesObserver>()
     private val tripObservers = CopyOnWriteArraySet<TripSessionStateObserver>()
     private val rerouteObservers = CopyOnWriteArraySet<RerouteStateObserver>()
+    private val endObservers = CopyOnWriteArraySet<EndNavigationObserver>()
+    private val muteObservers = CopyOnWriteArraySet<VoiceMuteObserver>()
 
     /** Turn automatic rerouting on or off at runtime. */
     var isRerouteEnabled: Boolean = navigationOptions.rerouteEnabled
+
+    /** Voice guidance is silenced. Shared by every screen showing the trip: whoever speaks observes it. */
+    var isVoiceMuted: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            muteObservers.forEach { it.onVoiceMuteChanged(value) }
+        }
 
     // Routes
 
@@ -173,6 +183,16 @@ class MapstrixNavigation internal constructor(val navigationOptions: NavigationO
         setTripState(TripSessionState.STOPPED)
     }
 
+    /**
+     * End the trip on every screen. A `NavigationView` showing it closes as if the driver had tapped its end button;
+     * with no screen to ask, the session just stops.
+     */
+    fun endNavigation() {
+        if (endObservers.isNotEmpty()) return endObservers.forEach { it.onEndNavigationRequested() }
+        stopTripSession()
+        setNavigationRoutes(emptyList())
+    }
+
     private fun setForegroundService(on: Boolean) {
         val context = navigationOptions.applicationContext
         if (on) {
@@ -201,7 +221,7 @@ class MapstrixNavigation internal constructor(val navigationOptions: NavigationO
         calls.values.forEach(Call::cancel)
         calls.clear()
         listOf(progressObservers, locationObservers, offRouteObservers, arrivalObservers, bannerObservers,
-            voiceObservers, routesObservers, tripObservers, rerouteObservers).forEach { it.clear() }
+            voiceObservers, routesObservers, tripObservers, rerouteObservers, endObservers, muteObservers).forEach { it.clear() }
         destroyed = true
     }
 
@@ -291,20 +311,28 @@ class MapstrixNavigation internal constructor(val navigationOptions: NavigationO
     fun unregisterTripSessionStateObserver(o: TripSessionStateObserver) { tripObservers -= o }
     fun registerRerouteStateObserver(o: RerouteStateObserver) { rerouteObservers += o }
     fun unregisterRerouteStateObserver(o: RerouteStateObserver) { rerouteObservers -= o }
+    fun registerEndNavigationObserver(o: EndNavigationObserver) { endObservers += o }
+    fun unregisterEndNavigationObserver(o: EndNavigationObserver) { endObservers -= o }
+    fun registerVoiceMuteObserver(o: VoiceMuteObserver) { muteObservers += o; o.onVoiceMuteChanged(isVoiceMuted) }
+    fun unregisterVoiceMuteObserver(o: VoiceMuteObserver) { muteObservers -= o }
 
     private companion object {
         const val REROUTE_MIN_INTERVAL_MS = 3_000L
     }
 }
 
-/** Creates the single navigation instance, like Mapbox's `MapboxNavigationProvider`. */
+/** Creates the single navigation instance, like Mapbox's `MapboxNavigationProvider`. Use from the main thread. */
 object MapstrixNavigationProvider {
     private var instance: MapstrixNavigation? = null
+    private val observers = CopyOnWriteArraySet<MapstrixNavigationObserver>()
 
     @JvmStatic
     fun create(options: NavigationOptions): MapstrixNavigation {
-        instance?.onDestroy()
-        return MapstrixNavigation(options).also { instance = it }
+        destroy()
+        return MapstrixNavigation(options).also { n ->
+            instance = n
+            observers.forEach { it.onAttached(n) }
+        }
     }
 
     @JvmStatic
@@ -315,7 +343,24 @@ object MapstrixNavigationProvider {
 
     @JvmStatic
     fun destroy() {
-        instance?.onDestroy()
+        val old = instance ?: return
         instance = null
+        observers.forEach { it.onDetached(old) }
+        old.onDestroy()
     }
+
+    /** Destroy [navigation] unless another one has replaced it: a screen that closes must not end a newer trip. */
+    internal fun destroy(navigation: MapstrixNavigation) {
+        if (instance === navigation) destroy() else navigation.onDestroy()
+    }
+
+    /** Called with the current instance right away, if there is one. */
+    @JvmStatic
+    fun registerObserver(observer: MapstrixNavigationObserver) {
+        observers += observer
+        instance?.let(observer::onAttached)
+    }
+
+    @JvmStatic
+    fun unregisterObserver(observer: MapstrixNavigationObserver) { observers -= observer }
 }

@@ -32,6 +32,7 @@ val published = mapOf(
     "mapstrix-navigation-core" to "Route progress, off-route detection and voice timing for Mapstrix navigation",
     "mapstrix-maps" to "Mapstrix maps for Android",
     "mapstrix-navigation" to "Voice-guided turn-by-turn navigation for Android by Mapstrix",
+    "mapstrix-android-auto" to "Mapstrix navigation on the car screen with Android Auto",
 )
 subprojects {
     if (name !in published) return@subprojects

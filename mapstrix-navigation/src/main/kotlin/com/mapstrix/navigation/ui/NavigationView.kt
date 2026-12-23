@@ -52,6 +52,29 @@ data class NavigationWaypoint @JvmOverloads constructor(
     val separatesLegs: Boolean = true,
 )
 
+/** The route request for a trip from [origin] through [waypoints] to [destination], as [NavigationView] makes it. */
+@JvmOverloads
+fun navigationRouteOptions(
+    origin: Point,
+    destination: NavigationWaypoint,
+    waypoints: List<NavigationWaypoint> = emptyList(),
+    profile: String = DirectionsCriteria.PROFILE_DRIVING_TRAFFIC,
+    language: String = "en-GB",
+    distanceUnit: String = DistanceFormatter.IMPERIAL,
+): RouteOptions {
+    val all = listOf(NavigationWaypoint(origin)) + waypoints + destination.copy(separatesLegs = true)
+    val legIndices = all.indices.filter { all[it].separatesLegs }
+    return RouteOptions.builder()
+        .applyDefaultNavigationOptions(profile)
+        .coordinatesList(all.map { it.point })
+        .language(language)
+        .voiceUnits(if (distanceUnit == DistanceFormatter.METRIC) DirectionsCriteria.METRIC else DirectionsCriteria.IMPERIAL)
+        .alternatives(false)
+        .apply { if (legIndices.size != all.size) waypointIndicesList(legIndices) }
+        .apply { if (all.any { it.name != null }) waypointNamesList(legIndices.map { all[it].name }) }
+        .build()
+}
+
 /** Events from [NavigationView]; matches what the React Native navigation component reports. */
 interface NavigationViewListener {
     fun onLocationChange(location: Location) {}
@@ -89,7 +112,11 @@ class NavigationView @JvmOverloads constructor(
         set(value) { field = value; cancelButton.visibility = if (value) VISIBLE else GONE }
     var isMuted: Boolean
         get() = voice.isMuted
-        set(value) { voice.isMuted = value; muteButton.text = if (value) "🔇" else "🔊" }
+        set(value) {
+            voice.isMuted = value
+            muteButton.text = if (value) "🔇" else "🔊"
+            if (::navigation.isInitialized) navigation.isVoiceMuted = value
+        }
 
     val mapView: MapView
     val camera: NavigationCamera
@@ -145,18 +172,8 @@ class NavigationView @JvmOverloads constructor(
     @JvmOverloads
     fun startNavigation(origin: Point, destination: NavigationWaypoint, waypoints: List<NavigationWaypoint> = emptyList()) {
         ensureNavigation()
-        val all = listOf(NavigationWaypoint(origin, null, true)) + waypoints + destination.copy(separatesLegs = true)
-        stops = all.filter { it.separatesLegs }
-        val legIndices = all.indices.filter { all[it].separatesLegs }
-        val options = RouteOptions.builder()
-            .applyDefaultNavigationOptions(profile)
-            .coordinatesList(all.map { it.point })
-            .language(language)
-            .voiceUnits(if (distanceUnit == DistanceFormatter.METRIC) DirectionsCriteria.METRIC else DirectionsCriteria.IMPERIAL)
-            .alternatives(false)
-            .apply { if (legIndices.size != all.size) waypointIndicesList(legIndices) }
-            .apply { if (all.any { it.name != null }) waypointNamesList(stops.map { it.name }) }
-            .build()
+        stops = listOf(NavigationWaypoint(origin)) + waypoints.filter { it.separatesLegs } + destination.copy(separatesLegs = true)
+        val options = navigationRouteOptions(origin, destination, waypoints, profile, language, distanceUnit)
         status("Finding route…")
         mapView.mapstrixMap.setCamera(CameraOptions.Builder().center(origin).zoom(15.0).build())
         navigation.requestRoutes(options, object : NavigationRouterCallback {
@@ -200,12 +217,20 @@ class NavigationView @JvmOverloads constructor(
         keepScreenOn = false
     }
 
+    private fun cancel() {
+        stopNavigation()
+        listener?.onCancelNavigation()
+    }
+
     // Wiring
 
     private fun ensureNavigation() {
         check(!destroyed) { "NavigationView was destroyed" }
         if (::navigation.isInitialized) return
         navigation = MapstrixNavigationProvider.create(NavigationOptions.Builder(context).distanceUnit(distanceUnit).build())
+        navigation.isVoiceMuted = isMuted
+        navigation.registerVoiceMuteObserver { muted -> if (muted != isMuted) isMuted = muted }
+        navigation.registerEndNavigationObserver(::cancel)
         navigation.registerRoutesObserver { routeLine.setNavigationRoutes(it.navigationRoutes) }
         navigation.registerLocationObserver(object : LocationObserver {
             override fun onNewRawLocation(rawLocation: Location) {}
@@ -313,7 +338,7 @@ class NavigationView @JvmOverloads constructor(
         destroyed = true
         if (::navigation.isInitialized) {
             navigation.stopTripSession()
-            MapstrixNavigationProvider.destroy()
+            MapstrixNavigationProvider.destroy(navigation)
         }
         voice.shutdown()
         mapView.onDestroy()
@@ -390,10 +415,7 @@ class NavigationView @JvmOverloads constructor(
         })
         recenterButton.visibility = GONE
 
-        cancelButton.setOnClickListener {
-            stopNavigation()
-            listener?.onCancelNavigation()
-        }
+        cancelButton.setOnClickListener { cancel() }
         recenterButton.setOnClickListener { camera.requestNavigationCameraToFollowing() }
         overviewButton.setOnClickListener {
             if (camera.state == NavigationCameraState.OVERVIEW) camera.requestNavigationCameraToFollowing()

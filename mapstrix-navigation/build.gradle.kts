@@ -25,4 +25,5 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime)
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.json)
 }

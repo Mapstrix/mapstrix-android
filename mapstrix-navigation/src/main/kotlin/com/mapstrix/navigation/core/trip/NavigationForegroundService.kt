@@ -85,6 +85,16 @@ class NavigationForegroundService : Service() {
     }
 }
 
+/** Adds to the trip notification, for example what a car screen shows. Set [extender] once, from the main thread. */
+object TripNotificationExtender {
+    fun interface Extender {
+        fun extend(builder: Notification.Builder, progress: RouteProgress)
+    }
+
+    @JvmStatic
+    var extender: Extender? = null
+}
+
 /** Builds and refreshes the trip notification. */
 internal class TripNotification(private val context: Context, private val distanceUnit: String) {
     private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -97,7 +107,7 @@ internal class TripNotification(private val context: Context, private val distan
         val c = content(progress)
         if (c == lastContent) return
         lastContent = c
-        val n = build(c)
+        val n = build(c, progress)
         NavigationForegroundService.notification = n
         try {
             manager.notify(ID, n)
@@ -117,7 +127,7 @@ internal class TripNotification(private val context: Context, private val distan
         return Content(title, text)
     }
 
-    fun build(content: Content?): Notification {
+    fun build(content: Content?, progress: RouteProgress? = null): Notification {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             ensureChannel()
             Notification.Builder(context, CHANNEL_ID)
@@ -134,6 +144,7 @@ internal class TripNotification(private val context: Context, private val distan
             .setVisibility(Notification.VISIBILITY_PUBLIC)
         content?.text?.let(builder::setContentText)
         openAppIntent()?.let(builder::setContentIntent)
+        if (progress != null) TripNotificationExtender.extender?.extend(builder, progress)
         return builder.build()
     }
 

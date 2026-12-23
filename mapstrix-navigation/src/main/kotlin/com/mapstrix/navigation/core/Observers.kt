@@ -67,6 +67,22 @@ fun interface TripSessionStateObserver {
     fun onSessionStateChanged(tripSessionState: TripSessionState)
 }
 
+/** The driver asked to end the trip somewhere other than the phone screen, for example in the car. */
+fun interface EndNavigationObserver {
+    /** Stop the trip and close the navigation screen. */
+    fun onEndNavigationRequested()
+}
+
+fun interface VoiceMuteObserver {
+    fun onVoiceMuteChanged(muted: Boolean)
+}
+
+/** Follows the one navigation instance as it comes and goes, like Mapbox's `MapboxNavigationObserver`. */
+interface MapstrixNavigationObserver {
+    fun onAttached(navigation: MapstrixNavigation)
+    fun onDetached(navigation: MapstrixNavigation)
+}
+
 /** Reroute progress, like Mapbox's `RerouteState`. */
 sealed class RerouteState {
     object Idle : RerouteState()

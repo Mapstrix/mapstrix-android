@@ -47,6 +47,14 @@ class ManeuverIconView @JvmOverloads constructor(context: Context, attrs: Attrib
         invalidate()
     }
 
+    /** The arrow as an image of [size] pixels, for places that can't show a view, such as car screens and notifications. */
+    fun toBitmap(size: Int): android.graphics.Bitmap {
+        val spec = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
+        measure(spec, spec)
+        layout(0, 0, size, size)
+        return android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) }
+    }
+
     /** Direction of travel after the maneuver, in degrees: 0 ahead, positive to the right. */
     private fun angleFor(modifier: String?): Double = when (modifier) {
         "uturn" -> 180.0

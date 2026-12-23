@@ -17,6 +17,7 @@ is mostly a change of imports and names.
 - A ready-made `NavigationView`, or separate parts to build your own screen
 - Banners, voice, a route line that shortens as you drive, and a camera that follows you
 - Automatic rerouting, and guidance that continues in the background
+- Android Auto: the same trip on the car screen, with the extra `mapstrix-android-auto` library
 - Up to 100 points per route
 - Light and dark vector maps, with map areas that can be saved offline
 - Simulated drives for testing at your desk
@@ -27,7 +28,7 @@ The SDK is on Maven Central, which new Android projects already use. Add the lib
 
 ```kotlin
 dependencies {
-    implementation("com.mapstrix:mapstrix-navigation:0.1.1")
+    implementation("com.mapstrix:mapstrix-navigation:0.2.0")
 }
 ```
 
@@ -89,13 +90,15 @@ the foreground; Android 12+ won't start the service from the background.
 | Module | What it contains | Mapbox counterpart |
 |---|---|---|
 | `mapstrix-navigation` | `NavigationView`, `MapstrixNavigation`, observers, voice, route line, camera, turn icons | Navigation SDK v3, Drop-in UI |
+| `mapstrix-android-auto` | The car screen: `MapstrixCarAppService`. Not included in `mapstrix-navigation` | Android Auto components |
 | `mapstrix-maps` | `MapView`, `MapstrixMap`, `CameraOptions`, `Style`, location and gestures | Maps SDK v11 |
 | `mapstrix-navigation-core` | Route tracking, progress, off-route detection, rerouting and simulation (no Android dependency) | `RouteProgress`, `RouteOptionsUpdater`, replay |
 | `mapstrix-directions` | Directions v5 client and models (no Android dependency) | `com.mapbox.api.directions.v5` |
 | `mapstrix-common` | Token and settings, geometry, distances (no Android dependency) | `MapboxOptions`, mapbox-java |
 | `sample` | Map, simulated London drive and turn icon screens | |
+| `sample-automotive` | The car screen as an app for the Android Automotive emulator | |
 
-`mapstrix-navigation` brings in the others. Moving from Mapbox? See the
+`mapstrix-navigation` brings in the others, except Android Auto. Moving from Mapbox? See the
 [Android migration guide](https://mapstrix.com/docs/migration/android).
 
 ## Good to know
@@ -103,7 +106,7 @@ the foreground; Android 12+ won't start the service from the background.
 - **Coverage:** the United Kingdom only. Requests elsewhere return no route.
 - **No live traffic:** routes use typical road speeds.
 - **Attribution:** every map must show the map data credit. The SDK does this for you.
-- **Not yet:** lane guidance and Android Auto.
+- **Not yet:** lane guidance.
 
 ## Help and contributing
 
