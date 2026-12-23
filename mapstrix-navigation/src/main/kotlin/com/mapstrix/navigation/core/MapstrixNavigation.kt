@@ -41,6 +41,7 @@ class MapstrixNavigation internal constructor(val navigationOptions: NavigationO
     private var lastProgress: RouteProgress? = null
     private var rerouteRequest: Long? = null
     private var lastRerouteAt = 0L
+    private var lastLocation: Location? = null
     private var destroyed = false
     private var tripNotification: TripNotification? = null
     private val tripReporter = TripReporter { delay, action -> main.postDelayed(action, delay) }
@@ -57,6 +58,7 @@ class MapstrixNavigation internal constructor(val navigationOptions: NavigationO
     private val rerouteObservers = CopyOnWriteArraySet<RerouteStateObserver>()
     private val endObservers = CopyOnWriteArraySet<EndNavigationObserver>()
     private val muteObservers = CopyOnWriteArraySet<VoiceMuteObserver>()
+    private val closureObservers = CopyOnWriteArraySet<RoadClosureObserver>()
 
     /** Turn automatic rerouting on or off at runtime. */
     var isRerouteEnabled: Boolean = navigationOptions.rerouteEnabled
@@ -221,13 +223,14 @@ class MapstrixNavigation internal constructor(val navigationOptions: NavigationO
         calls.values.forEach(Call::cancel)
         calls.clear()
         listOf(progressObservers, locationObservers, offRouteObservers, arrivalObservers, bannerObservers,
-            voiceObservers, routesObservers, tripObservers, rerouteObservers, endObservers, muteObservers).forEach { it.clear() }
+            voiceObservers, routesObservers, tripObservers, rerouteObservers, endObservers, muteObservers, closureObservers).forEach { it.clear() }
         destroyed = true
     }
 
     // Location pipeline
 
     private fun onLocation(raw: Location) {
+        lastLocation = raw
         locationObservers.forEach { it.onNewRawLocation(raw) }
         val t = tracker
         if (t == null) {
@@ -246,6 +249,7 @@ class MapstrixNavigation internal constructor(val navigationOptions: NavigationO
         tripNotification?.update(p)
         u.newBannerInstructions?.let { b -> bannerObservers.forEach { it.onNewBannerInstructions(b) } }
         u.newVoiceInstructions?.let { v -> voiceObservers.forEach { it.onNewVoiceInstructions(v) } }
+        u.newRoadClosure?.let { c -> closureObservers.forEach { it.onRoadClosureAhead(c) } }
         if (u.offRouteChanged) offRouteObservers.forEach { it.onOffRouteStateChanged(u.isOffRoute) }
         if (u.arrivedAtWaypointLegIndex != null) {
             arrivalObservers.forEach { it.onWaypointArrival(p) }
@@ -289,6 +293,48 @@ class MapstrixNavigation internal constructor(val navigationOptions: NavigationO
         })
     }
 
+    /**
+     * Look for a way round the known road closures ahead, and take it if it meets fewer of them. Later reroutes avoid
+     * closures too. Call it on the main thread, where [callback] answers.
+     */
+    @JvmOverloads
+    fun requestDetour(callback: DetourCallback? = null) {
+        val t = tracker
+        val primary = routes.firstOrNull()
+        val here = lastLocation
+        val progress = lastProgress
+        if (tripState != TripSessionState.STARTED || rerouteRequest != null || t == null || primary == null || here == null || progress == null || t.closuresLeft == 0) {
+            callback?.onResult(false)
+            return
+        }
+        val options = try {
+            RouteOptionsUpdater.update(primary.routeOptions, progress, here).toBuilder().alternatives(false).avoidRoadClosures(true).tripId(tripMeter.tripId).build()
+        } catch (e: IllegalArgumentException) {
+            callback?.onResult(false)
+            return
+        }
+        rerouteRequest = requestRoutes(options, object : NavigationRouterCallback {
+            override fun onRoutesReady(routes: List<NavigationRoute>, routerOrigin: RouterOrigin) {
+                rerouteRequest = null
+                val met = routes.first().directionsRoute.legs().sumOf { leg -> leg.incidents().orEmpty().count { it.closed() == true } }
+                if (tracker !== t || tripState != TripSessionState.STARTED || met >= t.closuresLeft) { callback?.onResult(false); return }
+                applyRoutes(routes, 0, RoutesExtra.ROUTES_UPDATE_REASON_REROUTE)
+                replay?.play(routes.first().directionsRoute)
+                callback?.onResult(true)
+            }
+
+            override fun onFailure(reasons: List<RouterFailure>, routeOptions: RouteOptions) {
+                rerouteRequest = null
+                callback?.onResult(false)
+            }
+
+            override fun onCanceled(routeOptions: RouteOptions, routerOrigin: RouterOrigin) {
+                rerouteRequest = null
+                callback?.onResult(false)
+            }
+        })
+    }
+
     private fun setRerouteState(state: RerouteState) = rerouteObservers.forEach { it.onRerouteStateChanged(state) }
 
     // Observers
@@ -305,6 +351,8 @@ class MapstrixNavigation internal constructor(val navigationOptions: NavigationO
     fun unregisterBannerInstructionsObserver(o: BannerInstructionsObserver) { bannerObservers -= o }
     fun registerVoiceInstructionsObserver(o: VoiceInstructionsObserver) { voiceObservers += o }
     fun unregisterVoiceInstructionsObserver(o: VoiceInstructionsObserver) { voiceObservers -= o }
+    fun registerRoadClosureObserver(o: RoadClosureObserver) { closureObservers += o }
+    fun unregisterRoadClosureObserver(o: RoadClosureObserver) { closureObservers -= o }
     fun registerRoutesObserver(o: RoutesObserver) { routesObservers += o; if (routes.isNotEmpty()) o.onRoutesChanged(RoutesUpdatedResult(routes, RoutesExtra.ROUTES_UPDATE_REASON_NEW)) }
     fun unregisterRoutesObserver(o: RoutesObserver) { routesObservers -= o }
     fun registerTripSessionStateObserver(o: TripSessionStateObserver) { tripObservers += o; o.onSessionStateChanged(tripState) }

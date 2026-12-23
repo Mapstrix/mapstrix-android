@@ -23,6 +23,7 @@ class VoiceInstructionsPlayer(context: Context, language: String = "en-GB") {
     private var focusRequest: AudioFocusRequest? = null
     private var ready = false
     private var pending: String? = null
+    private var spokenLanguage = language
 
     /** Silence announcements without stopping guidance. */
     var isMuted: Boolean = false
@@ -49,6 +50,7 @@ class VoiceInstructionsPlayer(context: Context, language: String = "en-GB") {
     }
 
     fun setLanguage(language: String) {
+        spokenLanguage = language
         if (ready) tts.language = Locale.forLanguageTag(language)
     }
 
@@ -59,9 +61,15 @@ class VoiceInstructionsPlayer(context: Context, language: String = "en-GB") {
         speak(text)
     }
 
-    private fun speak(text: String) {
+    /** Warns of a closed road after the prompt in progress: it must not cut off "turn left". English only; the screen warns in any case. */
+    fun playRoadClosure() {
+        if (isMuted || !ready || !spokenLanguage.startsWith("en")) return
+        speak("Road reported closed ahead.", TextToSpeech.QUEUE_ADD)
+    }
+
+    private fun speak(text: String, queue: Int = TextToSpeech.QUEUE_FLUSH) {
         requestFocus()
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mapstrix-${System.nanoTime()}")
+        tts.speak(text, queue, null, "mapstrix-${System.nanoTime()}")
     }
 
     private fun requestFocus() {

@@ -28,7 +28,7 @@ The SDK is on Maven Central, which new Android projects already use. Add the lib
 
 ```kotlin
 dependencies {
-    implementation("com.mapstrix:mapstrix-navigation:0.2.0")
+    implementation("com.mapstrix:mapstrix-navigation:0.3.0")
 }
 ```
 

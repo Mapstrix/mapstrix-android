@@ -104,6 +104,8 @@ class RouteLeg internal constructor(
     @SerialName("steps") private val steps: List<LegStep> = emptyList(),
     @SerialName("admins") private val admins: List<Admin>? = null,
     @SerialName("via_waypoints") private val viaWaypoints: List<SilentWaypoint>? = null,
+    @SerialName("incidents") private val incidents: List<Incident>? = null,
+    @SerialName("annotation") private val annotation: LegAnnotation? = null,
 ) {
     fun distance(): Double = distance
     fun duration(): Double = duration
@@ -114,6 +116,66 @@ class RouteLeg internal constructor(
     fun admins(): List<Admin>? = admins
     /** Pass-through coordinates inside this leg (requests with `waypoints=`). */
     fun viaWaypoints(): List<SilentWaypoint>? = viaWaypoints
+    /** Known road closures on the leg, in route order. Drivers must still follow signs: not every closure is known. */
+    fun incidents(): List<Incident>? = incidents
+    /** Data for each piece of the leg's line (requests with `annotationsList`). */
+    fun annotation(): LegAnnotation? = annotation
+}
+
+/** Like Mapbox's `LegAnnotation`. Mapstrix has speed limits only. */
+@Serializable
+class LegAnnotation internal constructor(
+    @SerialName("maxspeed") private val maxspeed: List<MaxSpeed>? = null,
+) {
+    /** The speed limit of each segment of the leg's line, its steps' geometries joined. */
+    fun maxspeed(): List<MaxSpeed>? = maxspeed
+}
+
+/** A speed limit, like Mapbox's `MaxSpeed`. From map data, which can be missing or out of date: signs always come first. */
+@Serializable
+class MaxSpeed internal constructor(
+    @SerialName("speed") private val speed: Int? = null,
+    @SerialName("unit") private val unit: String? = null,
+    @SerialName("unknown") private val unknown: Boolean? = null,
+    @SerialName("none") private val none: Boolean? = null,
+) {
+    fun speed(): Int? = speed
+    /** `mph` or `km/h`, as on the signs. */
+    fun unit(): String? = unit
+    /** True where the limit is not known. */
+    fun unknown(): Boolean? = unknown
+    /** True where there is no limit. */
+    fun none(): Boolean? = none
+}
+
+/** Something on the road ahead, like Mapbox's `Incident`. Mapstrix reports road closures only. */
+@Serializable
+class Incident internal constructor(
+    @SerialName("id") private val id: String = "",
+    @SerialName("type") private val type: String? = null,
+    @SerialName("closed") private val closed: Boolean? = null,
+    @SerialName("description") private val description: String? = null,
+    @SerialName("long_description") private val longDescription: String? = null,
+    @SerialName("affected_road_names") private val affectedRoadNames: List<String>? = null,
+    @SerialName("start_time") private val startTime: String? = null,
+    @SerialName("end_time") private val endTime: String? = null,
+    @SerialName("geometry_index_start") private val geometryIndexStart: Int = 0,
+    @SerialName("geometry_index_end") private val geometryIndexEnd: Int = 0,
+) {
+    fun id(): String = id
+    /** `road_closure`. */
+    fun type(): String? = type
+    /** True when traffic can't pass. */
+    fun closed(): Boolean? = closed
+    fun description(): String? = description
+    fun longDescription(): String? = longDescription
+    fun affectedRoadNames(): List<String>? = affectedRoadNames
+    /** ISO 8601. */
+    fun startTime(): String? = startTime
+    fun endTime(): String? = endTime
+    /** Where it is on the leg: indices into the leg's line, its steps' geometries joined. */
+    fun geometryIndexStart(): Int = geometryIndexStart
+    fun geometryIndexEnd(): Int = geometryIndexEnd
 }
 
 /** A pass-through coordinate on a leg, like Mapbox's `SilentWaypoint`. */

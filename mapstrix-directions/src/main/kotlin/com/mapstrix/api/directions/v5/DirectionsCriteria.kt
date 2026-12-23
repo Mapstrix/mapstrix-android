@@ -17,6 +17,9 @@ object DirectionsCriteria {
     const val OVERVIEW_SIMPLIFIED = "simplified"
     const val OVERVIEW_FALSE = "false"
 
+    /** Speed limits, in `RouteLeg.annotation()`. Driving only. */
+    const val ANNOTATION_MAXSPEED = "maxspeed"
+
     const val IMPERIAL = "imperial"
     const val METRIC = "metric"
 

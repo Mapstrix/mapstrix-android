@@ -4,6 +4,7 @@ import com.mapstrix.api.directions.v5.DirectionsCriteria
 import com.mapstrix.api.directions.v5.models.BannerInstructions
 import com.mapstrix.api.directions.v5.models.DirectionsRoute
 import com.mapstrix.api.directions.v5.models.LegStep
+import com.mapstrix.api.directions.v5.models.MaxSpeed
 import com.mapstrix.api.directions.v5.models.VoiceInstructions
 import com.mapstrix.common.location.Location
 import com.mapstrix.geojson.LineString
@@ -12,6 +13,7 @@ import com.mapstrix.navigation.base.trip.model.RouteLegProgress
 import com.mapstrix.navigation.base.trip.model.RouteProgress
 import com.mapstrix.navigation.base.trip.model.RouteProgressState
 import com.mapstrix.navigation.base.trip.model.RouteStepProgress
+import com.mapstrix.navigation.base.trip.model.UpcomingRoadClosure
 import com.mapstrix.turf.TurfConstants.UNIT_METERS
 import com.mapstrix.turf.TurfMeasurement
 import com.mapstrix.turf.TurfMisc
@@ -34,6 +36,8 @@ data class RouteTrackerOptions(
     val snapToRoute: Boolean = true,
     /** How far ahead of the last match to search, at least. Faster speeds search further. */
     val lookaheadDistance: Double = 500.0,
+    /** Warn of a road closure this far ahead, at least. Faster speeds warn a minute ahead, up to 3 km. */
+    val roadClosureAlertDistance: Double = 800.0,
 )
 
 /** Everything one location update produced. "New" fields are null or false when nothing changed. */
@@ -50,6 +54,8 @@ class RouteTrackerUpdate internal constructor(
     /** Index of the leg just finished at an intermediate waypoint. */
     val arrivedAtWaypointLegIndex: Int?,
     val arrivedAtFinalDestination: Boolean,
+    /** A road closure to warn of now. Each comes once. */
+    val newRoadClosure: UpcomingRoadClosure? = null,
 )
 
 /**
@@ -87,6 +93,7 @@ class RouteTracker @JvmOverloads constructor(
     private var currentBanner: BannerInstructions? = null
     private var lastVoice: VoiceInstructions? = null
     private val announced = HashSet<Triple<Int, Int, Int>>()
+    private val warnedClosures = HashSet<Pair<Int, Int>>()
 
     /** Progress before any fix: start of the current leg, state INITIALIZED. */
     fun initialProgress(): RouteProgress = progress(RouteProgressState.INITIALIZED)
@@ -143,6 +150,9 @@ class RouteTracker @JvmOverloads constructor(
         val newBanner = if (state == RouteProgressState.OFF_ROUTE) null else updateBanner(stepIndex, step, stepRemaining)
         val newVoice = if (state == RouteProgressState.OFF_ROUTE) null else updateVoice(stepIndex, step, stepRemaining)
 
+        val closure = if (state == RouteProgressState.TRACKING) closureAhead(location.speed ?: 0.0) else null
+        val newClosure = closure?.takeIf { warnedClosures.add(it.first) }?.second
+
         val enhanced = if (options.snapToRoute && !offRoute && m.deviation <= threshold) {
             val leg = legs[legIndex]
             val seg = segment.coerceAtMost(leg.points.size - 2).coerceAtLeast(0)
@@ -151,7 +161,7 @@ class RouteTracker @JvmOverloads constructor(
         } else location
 
         return RouteTrackerUpdate(
-            routeProgress = progress(state),
+            routeProgress = progress(state, closure?.second),
             enhancedLocation = enhanced,
             distanceFromRoute = m.deviation,
             isOffRoute = offRoute,
@@ -160,6 +170,7 @@ class RouteTracker @JvmOverloads constructor(
             newVoiceInstructions = newVoice,
             arrivedAtWaypointLegIndex = arrivedLeg,
             arrivedAtFinalDestination = arrivedFinal,
+            newRoadClosure = newClosure,
         )
     }
 
@@ -233,7 +244,43 @@ class RouteTracker @JvmOverloads constructor(
         return due?.let { voices[it] }?.also { lastVoice = it }
     }
 
-    private fun progress(state: RouteProgressState): RouteProgress {
+    /** Closed stretches from here to the end of the route, nearest first, by (leg, index in the leg). */
+    private fun closuresAhead(): List<Pair<Pair<Int, Int>, UpcomingRoadClosure>> {
+        val found = ArrayList<Pair<Pair<Int, Int>, UpcomingRoadClosure>>()
+        var legStart = -along
+        for (l in legIndex until legs.size) {
+            val cumulative = legs[l].cumulative
+            route.legs()[l].incidents().orEmpty().forEachIndexed { i, incident ->
+                val end = legStart + cumulative[incident.geometryIndexEnd().coerceIn(cumulative.indices)]
+                if (incident.closed() == true && end > 0) {
+                    val start = legStart + cumulative[incident.geometryIndexStart().coerceIn(cumulative.indices)]
+                    found += (l to i) to UpcomingRoadClosure(incident, start.coerceAtLeast(0.0))
+                }
+            }
+            legStart += legs[l].length
+        }
+        return found.sortedBy { it.second.distance }
+    }
+
+    /** Known closures the driver has not passed yet. */
+    val closuresLeft: Int get() = closuresAhead().size
+
+    private fun closureAhead(speed: Double): Pair<Pair<Int, Int>, UpcomingRoadClosure>? {
+        val reach = maxOf(options.roadClosureAlertDistance, minOf(speed * 60, 3000.0))
+        // Once warned of, it stays until passed, also when the driver slows down.
+        return closuresAhead().firstOrNull { it.second.distance <= reach || it.first in warnedClosures }
+    }
+
+    /** By distance, not by the matched segment, which can step back and make the limit flicker where it changes. */
+    private fun speedLimit(): MaxSpeed? {
+        val limits = route.legs()[legIndex].annotation()?.maxspeed() ?: return null
+        val cumulative = legs[legIndex].cumulative
+        var i = segment
+        while (i < cumulative.size - 2 && cumulative[i + 1] <= along) i++
+        return limits.getOrNull(i)?.takeIf { it.speed() != null || it.none() == true }
+    }
+
+    private fun progress(state: RouteProgressState, closure: UpcomingRoadClosure? = null): RouteProgress {
         val routeLegs = route.legs()
         val leg = routeLegs[legIndex]
         val geometry = legs[legIndex]
@@ -270,6 +317,7 @@ class RouteTracker @JvmOverloads constructor(
             fractionTraveled = if (leg.distance() > 0) (legTraveled / leg.distance()).coerceIn(0.0, 1.0) else 1.0,
             currentStepProgress = stepProgress,
             upcomingStep = steps.getOrNull(stepIndex + 1),
+            currentSpeedLimit = if (state == RouteProgressState.TRACKING) speedLimit() else null,
         )
         val routeTraveled = (route.distance() - routeRemaining).coerceAtLeast(0.0)
         return RouteProgress(
@@ -285,6 +333,7 @@ class RouteTracker @JvmOverloads constructor(
             remainingWaypoints = routeLegs.size - legIndex,
             currentRouteGeometryIndex = legPointOffsets[legIndex] + segment,
             stale = false,
+            upcomingRoadClosure = closure,
         )
     }
 

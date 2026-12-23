@@ -34,6 +34,9 @@ class RouteOptions private constructor(private val b: Builder) {
     fun waypointIndicesList(): List<Int>? = b.waypointIndices
     fun waypointNamesList(): List<String?>? = b.waypointNames
 
+    /** Look for a way round known road closures. By default the route stays the same and only lists them in `RouteLeg.incidents()`. */
+    fun avoidRoadClosures(): Boolean? = b.avoidRoadClosures
+
     /** The navigation trip this request reroutes, set by the navigation SDK. */
     fun tripId(): String? = b.tripId
 
@@ -60,6 +63,7 @@ class RouteOptions private constructor(private val b: Builder) {
         approachesList()?.let { l -> add("approaches", l.joinToString(";") { it ?: "" }) }
         waypointIndicesList()?.let { add("waypoints", it.joinToString(";")) }
         waypointNamesList()?.let { l -> add("waypoint_names", l.joinToString(";") { it ?: "" }) }
+        if (avoidRoadClosures() == true) add("closures", "avoid")
         add("trip", tripId())
         return q
     }
@@ -116,6 +120,7 @@ class RouteOptions private constructor(private val b: Builder) {
         internal var waypointIndices: List<Int>? = null,
         internal var waypointNames: List<String?>? = null,
         internal var tripId: String? = null,
+        internal var avoidRoadClosures: Boolean? = null,
     ) {
         fun baseUrl(value: String) = apply { baseUrl = value.trimEnd('/') }
         fun user(value: String) = apply { user = value }
@@ -140,10 +145,11 @@ class RouteOptions private constructor(private val b: Builder) {
         fun waypointIndicesList(value: List<Int>?) = apply { waypointIndices = value }
         fun waypointNamesList(value: List<String?>?) = apply { waypointNames = value }
         fun tripId(value: String?) = apply { tripId = value }
+        fun avoidRoadClosures(value: Boolean?) = apply { avoidRoadClosures = value }
 
         /**
          * What turn-by-turn navigation needs, like the Mapbox Navigation SDK's `applyDefaultNavigationOptions()`:
-         * driving, polyline6 full overview, steps, banner and voice instructions, roundabout exits, continue straight.
+         * driving, polyline6 full overview, steps, banner and voice instructions, roundabout exits, continue straight, speed limits.
          */
         @JvmOverloads
         fun applyDefaultNavigationOptions(profile: String = DirectionsCriteria.PROFILE_DRIVING_TRAFFIC) = apply {
@@ -156,6 +162,7 @@ class RouteOptions private constructor(private val b: Builder) {
             bannerInstructions = true
             voiceInstructions = true
             if (alternatives == null) alternatives = true
+            if (annotations == null) annotations = listOf(DirectionsCriteria.ANNOTATION_MAXSPEED)
         }
 
         /** Instruction language and units from a locale, like Mapbox's `applyLanguageAndVoiceUnitOptions`. */

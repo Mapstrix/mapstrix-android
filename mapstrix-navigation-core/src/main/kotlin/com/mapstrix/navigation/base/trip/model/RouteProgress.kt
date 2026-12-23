@@ -2,7 +2,9 @@ package com.mapstrix.navigation.base.trip.model
 
 import com.mapstrix.api.directions.v5.models.BannerInstructions
 import com.mapstrix.api.directions.v5.models.DirectionsRoute
+import com.mapstrix.api.directions.v5.models.Incident
 import com.mapstrix.api.directions.v5.models.LegStep
+import com.mapstrix.api.directions.v5.models.MaxSpeed
 import com.mapstrix.api.directions.v5.models.RouteLeg
 import com.mapstrix.api.directions.v5.models.VoiceInstructions
 import com.mapstrix.geojson.Point
@@ -23,6 +25,13 @@ enum class RouteProgressState {
     UNCERTAIN,
 }
 
+/** The next road closure on the route. */
+class UpcomingRoadClosure internal constructor(
+    val incident: Incident,
+    /** Metres to where the closed stretch starts; 0 on the stretch itself. */
+    val distance: Double,
+)
+
 class RouteProgress internal constructor(
     val route: DirectionsRoute,
     /** The banner that should be on screen now. */
@@ -41,6 +50,8 @@ class RouteProgress internal constructor(
     val currentRouteGeometryIndex: Int,
     /** Mapbox's flag for a progress built from an old location. Always false: stale-location detection isn't implemented. */
     val stale: Boolean,
+    /** A road closure close ahead, from about a minute's drive away until it is passed. */
+    val upcomingRoadClosure: UpcomingRoadClosure? = null,
 )
 
 class RouteLegProgress internal constructor(
@@ -52,6 +63,11 @@ class RouteLegProgress internal constructor(
     val fractionTraveled: Double,
     val currentStepProgress: RouteStepProgress,
     val upcomingStep: LegStep?,
+    /**
+     * The speed limit here. Null where it is not known and while off the route.
+     * From map data, which can be out of date: signs always come first.
+     */
+    val currentSpeedLimit: MaxSpeed? = null,
 )
 
 class RouteStepProgress internal constructor(

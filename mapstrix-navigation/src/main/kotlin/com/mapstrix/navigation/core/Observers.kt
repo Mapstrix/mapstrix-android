@@ -5,6 +5,7 @@ import com.mapstrix.api.directions.v5.models.VoiceInstructions
 import com.mapstrix.common.location.Location
 import com.mapstrix.navigation.base.trip.model.RouteLegProgress
 import com.mapstrix.navigation.base.trip.model.RouteProgress
+import com.mapstrix.navigation.base.trip.model.UpcomingRoadClosure
 
 // Observer interfaces, named after the Mapbox Navigation SDK v3. All callbacks arrive on the main thread.
 
@@ -46,6 +47,17 @@ fun interface BannerInstructionsObserver {
 
 fun interface VoiceInstructionsObserver {
     fun onNewVoiceInstructions(voiceInstructions: VoiceInstructions)
+}
+
+/** A known road closure is close ahead on the route. Called once for each. */
+fun interface RoadClosureObserver {
+    fun onRoadClosureAhead(roadClosure: UpcomingRoadClosure)
+}
+
+/** The result of [MapstrixNavigation.requestDetour]. */
+fun interface DetourCallback {
+    /** False when there is no better way: the route stays as it is. */
+    fun onResult(found: Boolean)
 }
 
 /** Why the routes changed, like Mapbox's `RoutesExtra`. */

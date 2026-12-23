@@ -220,6 +220,7 @@ open class MapstrixCarSession : Session() {
                 val voice = VoiceInstructionsPlayer(carContext, routes.first().directionsRoute.voiceLanguage() ?: "en-GB")
                 ownVoice = voice
                 n.registerVoiceInstructionsObserver(VoiceInstructionsObserver(voice::play))
+                n.registerRoadClosureObserver { voice.playRoadClosure() }
                 n.registerVoiceMuteObserver(VoiceMuteObserver { voice.isMuted = it })
                 n.setNavigationRoutes(routes)
                 try {

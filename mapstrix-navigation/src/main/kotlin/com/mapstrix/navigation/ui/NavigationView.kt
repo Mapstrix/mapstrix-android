@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.mapstrix.api.directions.v5.DirectionsCriteria
 import com.mapstrix.api.directions.v5.models.BannerInstructions
+import com.mapstrix.api.directions.v5.models.MaxSpeed
 import com.mapstrix.api.directions.v5.models.RouteOptions
 import com.mapstrix.common.location.Location
 import com.mapstrix.geojson.Point
@@ -26,6 +27,7 @@ import com.mapstrix.maps.MapView
 import com.mapstrix.maps.Style
 import com.mapstrix.navigation.base.trip.model.RouteLegProgress
 import com.mapstrix.navigation.base.trip.model.RouteProgress
+import com.mapstrix.navigation.base.trip.model.UpcomingRoadClosure
 import com.mapstrix.navigation.core.ArrivalObserver
 import com.mapstrix.navigation.core.LocationMatcherResult
 import com.mapstrix.navigation.core.LocationObserver
@@ -81,6 +83,8 @@ interface NavigationViewListener {
     fun onRouteProgressChange(progress: RouteProgress) {}
     fun onError(message: String) {}
     fun onCancelNavigation() {}
+    /** A known road closure is close ahead on the route. Called once for each. */
+    fun onRoadClosureAhead(roadClosure: UpcomingRoadClosure) {}
     /** [waypointIndex] counts stops (origin = 0); [isFinalDestination] for the last one. */
     fun onArrive(waypointIndex: Int, point: Point, name: String?, isFinalDestination: Boolean) {}
 }
@@ -110,6 +114,12 @@ class NavigationView @JvmOverloads constructor(
     var profile: String = DirectionsCriteria.PROFILE_DRIVING_TRAFFIC
     var showCancelButton: Boolean = true
         set(value) { field = value; cancelButton.visibility = if (value) VISIBLE else GONE }
+    /** Offer a way round in the road closure warning. Off by default, for apps whose routes must be driven as planned. */
+    var showDetourButton: Boolean = false
+        set(value) { field = value; detourButton.visibility = if (value) VISIBLE else GONE }
+    /** Show the speed limit, where it is known. Off by default: limits come from map data, which can be out of date. */
+    var showSpeedLimit: Boolean = false
+        set(value) { field = value; renderSpeedLimit() }
     var isMuted: Boolean
         get() = voice.isMuted
         set(value) {
@@ -146,6 +156,13 @@ class NavigationView @JvmOverloads constructor(
     private val etaText = text(22f, textColor, bold = true)
     private val tripText = text(15f, mutedText)
     private val statusText = text(14f, Color.WHITE)
+    private val closureColor = Color.parseColor("#332100")
+    private val closureBar = LinearLayout(context)
+    private val closureText = text(16f, closureColor, bold = true)
+    private val detourButton = text(15f, Color.WHITE, bold = true)
+    private val notices = LinearLayout(context)
+    private val speedLimitSign = text(24f, Color.BLACK, bold = true)
+    private var speedLimit: MaxSpeed? = null
     private val cancelButton = roundButton("✕")
     private val recenterButton = roundButton("◎")
     private val overviewButton = roundButton("⤢")
@@ -215,6 +232,8 @@ class NavigationView @JvmOverloads constructor(
         navigation.setNavigationRoutes(emptyList())
         started = false
         keepScreenOn = false
+        speedLimit = null
+        renderSpeedLimit()
     }
 
     private fun cancel() {
@@ -245,10 +264,17 @@ class NavigationView @JvmOverloads constructor(
         navigation.registerRouteProgressObserver { p ->
             camera.onRouteProgress(p)
             renderProgress(p)
+            renderClosure(p.upcomingRoadClosure)
+            speedLimit = p.currentLegProgress.currentSpeedLimit
+            renderSpeedLimit()
             listener?.onRouteProgressChange(p)
         }
         navigation.registerBannerInstructionsObserver(::renderBanner)
         navigation.registerVoiceInstructionsObserver { voice.play(it) }
+        navigation.registerRoadClosureObserver { closure ->
+            voice.playRoadClosure()
+            listener?.onRoadClosureAhead(closure)
+        }
         navigation.registerOffRouteObserver { off -> if (off) status("Off route") }
         navigation.registerRerouteStateObserver { s ->
             when (s) {
@@ -295,6 +321,32 @@ class NavigationView @JvmOverloads constructor(
         tripText.text = "${DistanceFormatter.formatDuration(p.durationRemaining)} · ${DistanceFormatter.format(p.distanceRemaining, distanceUnit)}"
     }
 
+    private fun renderClosure(closure: UpcomingRoadClosure?) {
+        closureBar.visibility = if (closure == null) GONE else VISIBLE
+        if (closure == null) return
+        closureText.text = if (closure.distance > 0) "⚠ Road reported closed in ${DistanceFormatter.format(closure.distance, distanceUnit)}" else "⚠ Road reported closed here"
+    }
+
+    /** A round sign: black on white in a red ring. Hidden when the limit is not known. */
+    private fun renderSpeedLimit() {
+        val speed = speedLimit?.speed()?.takeIf { showSpeedLimit }
+        speedLimitSign.visibility = if (speed == null) GONE else VISIBLE
+        if (speed == null) return
+        speedLimitSign.text = speed.toString()
+        speedLimitSign.contentDescription = "Speed limit $speed ${if (speedLimit?.unit() == "mph") "miles" else "kilometres"} per hour"
+    }
+
+    private fun findDetour() {
+        detourButton.isEnabled = false
+        status("Finding a way round…")
+        navigation.requestDetour { found ->
+            detourButton.isEnabled = true
+            val text = "No way round found"
+            status(if (found) null else text)
+            if (!found) postDelayed({ if (statusText.text == text) status(null) }, 5_000)
+        }
+    }
+
     private fun status(message: String?) {
         statusText.text = message
         statusText.visibility = if (message == null) GONE else VISIBLE
@@ -321,9 +373,10 @@ class NavigationView @JvmOverloads constructor(
             bottomInset = insets.systemWindowInsetBottom
         }
         (banner.layoutParams as LayoutParams).topMargin = dp(12) + top
-        (statusText.layoutParams as LayoutParams).topMargin = dp(140) + top
+        (notices.layoutParams as LayoutParams).topMargin = dp(140) + top
         (bottomCard.layoutParams as LayoutParams).bottomMargin = dp(16) + bottomInset
         (sideButtons.layoutParams as LayoutParams).bottomMargin = dp(110) + bottomInset
+        (speedLimitSign.layoutParams as LayoutParams).bottomMargin = dp(128) + bottomInset
         requestLayout()
     }
 
@@ -382,8 +435,34 @@ class NavigationView @JvmOverloads constructor(
         statusText.background = rounded(Color.parseColor("#CC1B1F23"), dp(14).toFloat())
         statusText.setPadding(dp(14), dp(8), dp(14), dp(8))
         statusText.visibility = GONE
-        addView(statusText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply {
-            topMargin = dp(140)
+        closureBar.apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(Color.parseColor("#FFC233"), dp(14).toFloat())
+            elevation = dp(4).toFloat()
+            setPadding(dp(16), dp(8), dp(8), dp(8))
+            minimumHeight = dp(48)
+            visibility = GONE
+            addView(closureText, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+            addView(detourButton.apply {
+                text = "Detour"
+                contentDescription = "Find a way round the closed road"
+                gravity = Gravity.CENTER
+                background = rounded(closureColor, dp(10).toFloat())
+                setPadding(dp(14), 0, dp(14), 0)
+                isClickable = true
+                visibility = GONE
+                setOnClickListener { findDetour() }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)))
+        }
+        notices.apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            clipToPadding = false
+            addView(closureBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            addView(statusText, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        addView(notices, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
+            setMargins(dp(12), dp(140), dp(12), 0)
         })
 
         val bottom = bottomCard.apply {
@@ -414,6 +493,19 @@ class NavigationView @JvmOverloads constructor(
             setMargins(0, 0, dp(16), dp(110))
         })
         recenterButton.visibility = GONE
+
+        speedLimitSign.apply {
+            // The sign keeps its size, so the number must too.
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24f)
+            gravity = Gravity.CENTER
+            isSingleLine = true
+            includeFontPadding = false
+            background = rounded(Color.WHITE, dp(30).toFloat()).apply { setStroke(dp(6), Color.parseColor("#CC0F1A")) }
+            elevation = dp(4).toFloat()
+            visibility = GONE
+        }
+        // Above the map data credit.
+        addView(speedLimitSign, LayoutParams(dp(60), dp(60), Gravity.START or Gravity.BOTTOM).apply { setMargins(dp(16), 0, 0, dp(128)) })
 
         cancelButton.setOnClickListener { cancel() }
         recenterButton.setOnClickListener { camera.requestNavigationCameraToFollowing() }

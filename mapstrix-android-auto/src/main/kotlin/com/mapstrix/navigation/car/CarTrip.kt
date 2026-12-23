@@ -4,7 +4,15 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import androidx.car.app.AppManager
 import androidx.car.app.CarContext
+import androidx.car.app.CarToast
+import androidx.car.app.model.Alert
+import androidx.car.app.model.CarColor
+import androidx.car.app.model.CarIcon
+import androidx.car.app.model.CarText
 import androidx.car.app.model.Distance
 import androidx.car.app.navigation.NavigationManager
 import androidx.car.app.navigation.model.Destination
@@ -15,15 +23,18 @@ import androidx.car.app.notification.CarAppExtender
 import androidx.car.app.notification.CarPendingIntent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import com.mapstrix.common.location.Location
 import com.mapstrix.navigation.base.trip.model.RouteLegProgress
 import com.mapstrix.navigation.base.trip.model.RouteProgress
+import com.mapstrix.navigation.base.trip.model.UpcomingRoadClosure
 import com.mapstrix.navigation.core.ArrivalObserver
 import com.mapstrix.navigation.core.LocationMatcherResult
 import com.mapstrix.navigation.core.LocationObserver
 import com.mapstrix.navigation.core.MapstrixNavigation
 import com.mapstrix.navigation.core.RerouteState
 import com.mapstrix.navigation.core.RerouteStateObserver
+import com.mapstrix.navigation.core.RoadClosureObserver
 import com.mapstrix.navigation.core.RouteProgressObserver
 import com.mapstrix.navigation.core.RoutesObserver
 import com.mapstrix.navigation.core.VoiceMuteObserver
@@ -77,6 +88,10 @@ internal class CarTrip(
         }
     }
     private val muteObserver = VoiceMuteObserver { onChange() }
+    private val closureObserver = RoadClosureObserver(::warn)
+    private var joined = false
+    private var latest: RouteProgress? = null
+    private val main = Handler(Looper.getMainLooper())
 
     fun begin() {
         manager.navigationStarted()
@@ -87,6 +102,7 @@ internal class CarTrip(
         navigation.registerLocationObserver(locationObserver)
         navigation.registerRerouteStateObserver(rerouteObserver)
         navigation.registerVoiceMuteObserver(muteObserver)
+        navigation.registerRoadClosureObserver(closureObserver)
         map.recenter()
     }
 
@@ -99,6 +115,8 @@ internal class CarTrip(
         navigation.unregisterLocationObserver(locationObserver)
         navigation.unregisterRerouteStateObserver(rerouteObserver)
         navigation.unregisterVoiceMuteObserver(muteObserver)
+        navigation.unregisterRoadClosureObserver(closureObserver)
+        if (alerted) carContext.getCarService(AppManager::class.java).dismissAlert(CLOSURE_ALERT)
         leaveDashboard()
         map.setRoutes(emptyList())
     }
@@ -111,7 +129,25 @@ internal class CarTrip(
         manager.navigationEnded()
     }
 
+    private var alerted = false
+    private fun warn(closure: UpcomingRoadClosure) {
+        if (arrived) return
+        val text = if (closure.distance > 0) "Road reported closed in ${DistanceFormatter.format(closure.distance, units)}" else "Road reported closed here"
+        // Alerts came with Car API 5; older cars get a short message.
+        if (carContext.carAppApiLevel < 5) return CarToast.makeText(carContext, text, CarToast.LENGTH_LONG).show()
+        val icon = CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.mapstrix_car_warning)).setTint(CarColor.YELLOW).build()
+        carContext.getCarService(AppManager::class.java).showAlert(Alert.Builder(CLOSURE_ALERT, CarText.create(text), 10_000).setIcon(icon).build())
+        alerted = true
+    }
+
     private fun show(p: RouteProgress) {
+        // The car may connect after the phone gave the warning.
+        latest = p
+        if (!joined) {
+            joined = true
+            // Cars drop alerts sent before the map screen is up.
+            if (p.upcomingRoadClosure != null) main.postDelayed({ if (open) latest?.upcomingRoadClosure?.let(::warn) }, 3_000)
+        }
         map.onProgress(p)
         if (arrived) return
         val step = p.currentLegProgress.currentStepProgress
@@ -160,5 +196,9 @@ internal class CarTrip(
             .build()
         // The extender only speaks NotificationCompat; what it adds is plain extras.
         builder.addExtras(NotificationCompat.Builder(carContext, "mapstrix_navigation").extend(car).extras)
+    }
+
+    private companion object {
+        const val CLOSURE_ALERT = 1
     }
 }

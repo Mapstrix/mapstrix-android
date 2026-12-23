@@ -25,6 +25,8 @@ class NavigationActivity : AppCompatActivity() {
         val view = NavigationView(this)
         setContentView(view)
         view.simulateRoute = !intent.getBooleanExtra("gps", false)
+        view.showDetourButton = true
+        view.showSpeedLimit = true
         view.listener = object : NavigationViewListener {
             override fun onRouteProgressChange(progress: RouteProgress) {
                 Log.d(TAG, "progress ${progress.currentState} remaining=${progress.distanceRemaining.toInt()}m step=${progress.currentLegProgress.currentStepProgress.stepIndex}")
