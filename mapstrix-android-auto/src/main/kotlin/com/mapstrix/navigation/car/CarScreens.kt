@@ -17,7 +17,6 @@ import androidx.car.app.navigation.model.MessageInfo
 import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.car.app.navigation.model.RoutingInfo
 import androidx.core.graphics.drawable.IconCompat
-import com.mapstrix.navigation.core.CarRoutes
 
 /** The main car screen: the map, with guidance while a trip is running. */
 internal class CarNavigationScreen(carContext: CarContext, private val session: MapstrixCarSession, private val map: CarMap) : Screen(carContext) {
@@ -27,7 +26,7 @@ internal class CarNavigationScreen(carContext: CarContext, private val session: 
         val busy = session.busy
         when {
             trip == null && busy != null -> template.setNavigationInfo(RoutingInfo.Builder().setLoading(true).build())
-            trip == null -> template.setNavigationInfo(MessageInfo.Builder(if (hasRoutes()) "Choose a route to begin" else "Start a route on your phone").build())
+            trip == null -> template.setNavigationInfo(MessageInfo.Builder(if (hasRoutes()) "Choose a route to begin" else "No routes yet").build())
             trip.arrived -> template.setNavigationInfo(MessageInfo.Builder(trip.destinationName?.let { "Arrived at $it" } ?: "You have arrived").build())
             else -> {
                 val step = trip.current
@@ -44,12 +43,12 @@ internal class CarNavigationScreen(carContext: CarContext, private val session: 
         return template.build()
     }
 
-    private fun hasRoutes() = CarRoutes.get(carContext).isNotEmpty()
+    private fun hasRoutes() = session.hasRoutes()
 
     private fun actions(trip: CarTrip?): ActionStrip {
         val strip = ActionStrip.Builder()
         when {
-            trip == null && hasRoutes() -> strip.addAction(button("Routes") { screenManager.push(CarRoutesScreen(carContext, session)) })
+            trip == null && hasRoutes() -> strip.addAction(button("Routes") { session.browseRoutes() })
             // A strip can't be empty.
             trip == null -> strip.addAction(Action.APP_ICON)
             trip.arrived -> strip.addAction(button("Done") { session.endNavigation() })
@@ -83,8 +82,8 @@ internal class CarNavigationScreen(carContext: CarContext, private val session: 
 internal class CarRoutesScreen(carContext: CarContext, private val session: MapstrixCarSession) : Screen(carContext) {
     override fun onGetTemplate(): Template {
         val limit = carContext.getCarService(ConstraintManager::class.java).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST)
-        val items = ItemList.Builder().setNoItemsMessage("Open a route on your phone and it will appear here")
-        for (route in CarRoutes.get(carContext).take(limit)) {
+        val items = ItemList.Builder().setNoItemsMessage("No routes yet")
+        for (route in session.routes().take(limit)) {
             val row = Row.Builder().setTitle(SpannableString(route.title)).setOnClickListener { session.start(route) }
             route.subtitle?.takeIf { it.isNotBlank() }?.let(row::addText)
             items.addItem(row.build())

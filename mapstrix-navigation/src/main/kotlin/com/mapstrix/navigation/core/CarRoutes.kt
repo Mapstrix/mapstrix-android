@@ -6,6 +6,7 @@ import com.mapstrix.navigation.ui.NavigationWaypoint
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArraySet
 
 /** A trip the driver can start from the car screen, from wherever they are. */
@@ -38,6 +39,17 @@ object CarRoutes {
     @JvmStatic
     fun get(context: Context): List<CarRoute> = prefs(context).getString(KEY, null)?.let(::decode).orEmpty()
 
+    /**
+     * Trips built into the app as the asset [SUGGESTED_ASSET], so the car has something to start before the app has ever
+     * been opened on the phone. The car lists them after [get], nearest first. Reads the file: call it off the main thread.
+     */
+    @JvmStatic
+    fun suggested(context: Context): List<CarRoute> = try {
+        decode(context.assets.open(SUGGESTED_ASSET).bufferedReader().use { it.readText() })
+    } catch (_: IOException) {
+        emptyList() // The app has none.
+    }
+
     @JvmStatic
     fun registerObserver(observer: Observer) { observers += observer }
 
@@ -69,5 +81,7 @@ object CarRoutes {
     private fun JSONObject.text(key: String): String? = if (has(key)) getString(key) else null
     private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map(::getJSONObject)
 
+    /** A JSON array: `[{"id", "title", "subtitle"?, "destination": {"lng", "lat", "name"?, "stop"}, "waypoints": [...]}]`. */
+    const val SUGGESTED_ASSET = "mapstrix_car_routes.json"
     private const val KEY = "routes"
 }
